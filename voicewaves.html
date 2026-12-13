@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>موجات الصوت للفيديو</title>
+<meta name="claude:search" content="أداة تحوّل الصوت أو التعليق الصوتي لفيديو موجات متحركة. ترفع ملفًا أو تستخدم المايك، تختار الشكل واللون والمقاس، وتحفظ الفيديو. Audio visualizer and voice waveform video maker.">
+<link href="https://fonts.googleapis.com/css2?family=Readex+Pro:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#14112a;--panel:#211d40;--text:#f1efff;--mute:#aaa5cf;--hot:#ffcf4a;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font-family:'Readex Pro',Tahoma,sans-serif;line-height:1.7}
+main{max-width:860px;margin:auto;padding:20px 16px}
+h1{font-size:1.5rem;margin:0 0 12px}
+canvas{display:block;margin:auto;max-width:100%;max-height:62vh;background:#000;border-radius:12px}
+.row{display:flex;flex-wrap:wrap;gap:10px;margin-top:12px;align-items:end}
+label{display:grid;gap:4px;font-size:.85rem;color:var(--mute);flex:1 1 130px}
+select,input,button,.file{font:inherit;color:var(--text);background:var(--panel);border:1px solid #453f78;border-radius:8px;padding:8px 12px;min-height:44px;width:100%}
+button,.file{cursor:pointer;width:auto;flex:1 1 140px;text-align:center}
+.main{background:var(--hot);color:#1d1600;border-color:var(--hot);font-weight:600}
+button:disabled{opacity:.4;cursor:default}
+:focus-visible,.file:focus-within{outline:2px solid var(--hot);outline-offset:2px}
+.file{display:block;color:var(--text);position:relative}
+.file input{position:absolute;inset:0;opacity:0;min-height:0}
+audio{width:100%;margin-top:12px}
+p{color:var(--mute);font-size:.9rem}
+</style>
+</head>
+<body>
+<main>
+<h1>موجات الصوت للفيديو</h1>
+<canvas id="c" width="720" height="1280"></canvas>
+<div class="row">
+<label class="file">ارفع صوت أو فيديو<input type="file" id="f" accept="audio/*,video/*"></label>
+<button id="mic">استخدم المايك</button>
+</div>
+<audio id="a" controls></audio>
+<div class="row">
+<label>الشكل<select id="style"><option value="bars">أعمدة</option><option value="line">موجة متصلة</option><option value="ring">دايرة نابضة</option><option value="dots">جزيئات</option></select></label>
+<label>المقاس<select id="size"><option value="720x1280">طولي (Reels / TikTok)</option><option value="1280x720">عرضي (YouTube)</option></select></label>
+<label>الخلفية<select id="bgc"><option value="#000000">سودا</option><option value="#00ff00">خضرا (Chroma key)</option><option value="#14112a">كحلي</option></select></label>
+<label>اللون<input type="color" id="col" value="#38e1ff"></label>
+<label>قوة الحركة<input type="range" id="gain" min="0.5" max="2.5" step="0.1" value="1.2"></label>
+</div>
+<div class="row">
+<button class="main" id="rec" disabled>سجّل الفيديو</button>
+<button id="save" hidden>احفظ الفيديو</button>
+</div>
+<p id="msg" role="status">ارفع ملف الصوت الأول، وبعدين دوس «سجّل الفيديو».</p>
+<p>عشان تحطها فوق فيديو في CapCut أو غيره: اختار الخلفية السودا وخلّي وضع الدمج Screen، أو الخضرا واستخدم Chroma key.</p>
+</main>
+<script>
+const $=id=>document.getElementById(id),c=$('c'),g=c.getContext('2d'),a=$('a');
+let ac,an,out,fileSrc,micSrc,stream,rec,blob,ext,dl=null,freq,time,parts=[],t=0;
+const say=s=>$('msg').textContent=s;
+function setup(){
+ if(!ac){ac=new (window.AudioContext||window.webkitAudioContext)();an=ac.createAnalyser();an.fftSize=2048;an.smoothingTimeConstant=.8;out=ac.createMediaStreamDestination();an.connect(out);freq=new Uint8Array(an.frequencyBinCount);time=new Uint8Array(an.fftSize)}
+ ac.resume();
+}
+function stopMic(){if(stream){stream.getTracks().forEach(x=>x.stop());micSrc.disconnect();stream=null;$('mic').textContent='استخدم المايك'}}
+function useFile(){
+ setup();stopMic();
+ if(!fileSrc){fileSrc=ac.createMediaElementSource(a);fileSrc.connect(an);fileSrc.connect(ac.destination)}
+}
+$('f').onchange=e=>{const f=e.target.files[0];if(!f)return;useFile();a.src=URL.createObjectURL(f);$('rec').disabled=false;say('جاهز. شغّل الصوت للمعاينة أو دوس «سجّل الفيديو».')};
+a.onplay=useFile;
+a.onerror=()=>say('الملف ده مش بيشتغل هنا. جرّب mp3 أو m4a أو mp4.');
+$('mic').onclick=async()=>{
+ if(stream){if(rec&&rec.state==='recording')rec.stop();stopMic();$('rec').disabled=!a.src;return}
+ try{setup();a.pause();stream=await navigator.mediaDevices.getUserMedia({audio:true});micSrc=ac.createMediaStreamSource(stream);micSrc.connect(an);$('mic').textContent='اقفل المايك';$('rec').disabled=false;say('المايك شغال، اتكلم وشوف الموجات.')}
+ catch(e){say('المايك مش متاح هنا. سجّل صوتك على الموبايل وارفع الملف.')}
+};
+$('size').onchange=e=>{[c.width,c.height]=e.target.value.split('x').map(Number)};
+$('rec').onclick=async()=>{
+ if(rec&&rec.state==='recording'){rec.stop();a.pause();return}
+ if(!window.MediaRecorder||!c.captureStream){say('المتصفح ده مش بيسجل فيديو. جرّب Chrome على الكمبيوتر.');return}
+ setup();
+ const types=['video/mp4;codecs=avc1,mp4a.40.2','video/webm;codecs=vp9,opus','video/webm','video/mp4'];
+ const type=types.find(x=>MediaRecorder.isTypeSupported(x));
+ const s=new MediaStream([...c.captureStream(30).getVideoTracks(),...out.stream.getAudioTracks()]);
+ const chunks=[];
+ try{rec=new MediaRecorder(s,{mimeType:type,videoBitsPerSecond:6e6})}catch(e){say('التسجيل مش مدعوم هنا. جرّب Chrome.');return}
+ ext=rec.mimeType.includes('mp4')||(type||'').includes('mp4')?'mp4':'webm';
+ rec.ondataavailable=e=>chunks.push(e.data);
+ rec.onstop=()=>{blob=new Blob(chunks,{type});$('rec').textContent='سجّل الفيديو';$('save').hidden=!dl;say(dl?'الفيديو جاهز، دوس «احفظ الفيديو».':'اتسجل، بس الحفظ مش متاح في العرض ده. افتح الصفحة في المتصفح.')};
+ rec.start();$('save').hidden=true;$('rec').textContent='وقّف التسجيل';say('بيسجل… سيب الصفحة مفتوحة قدامك.');
+ if(!stream){a.currentTime=0;try{await a.play()}catch(e){rec.stop()}}
+};
+a.onended=()=>{if(rec&&rec.state==='recording')rec.stop()};
+$('save').onclick=async()=>{try{await dl.save({filename:'voice-waves.'+ext,data:blob});say('اتحفظ.')}catch(e){say('الفيديو ما اتحفظش. دوس «احفظ الفيديو» تاني.')}};
+dl={save:async({filename,data})=>{const u=URL.createObjectURL(data),l=document.createElement('a');l.href=u;l.download=filename;document.body.append(l);l.click();l.remove();setTimeout(()=>URL.revokeObjectURL(u),60000)}};
+function draw(){
+ requestAnimationFrame(draw);
+ const W=c.width,H=c.height,cx=W/2,cy=H/2,col=$('col').value,k=+$('gain').value,bg=$('bgc').value;
+ if(an){an.getByteFrequencyData(freq);an.getByteTimeDomainData(time)}
+ let vol=0;if(an){for(const v of time)vol+=((v-128)/128)**2;vol=Math.min(1,Math.sqrt(vol/time.length)*3*k)}
+ const f=i=>an?Math.min(1,freq[i]/255*k):0;
+ t+=.01;
+ g.shadowBlur=0;g.fillStyle=bg;g.fillRect(0,0,W,H);
+ g.fillStyle=g.strokeStyle=g.shadowColor=col;g.lineCap='round';
+ g.shadowBlur=bg==='#00ff00'?0:14+vol*35;
+ const s=$('style').value;
+ if(s==='bars'){
+  const n=32,step=W*.42/n;g.lineWidth=step*.55;
+  for(let i=0;i<n;i++){const h=6+f(2+i*5)**2*H*.2;for(const d of[-1,1]){const x=cx+d*(i+.5)*step;g.beginPath();g.moveTo(x,cy-h);g.lineTo(x,cy+h);g.stroke()}}
+ }else if(s==='line'){
+  for(const[m,al,w]of[[1,1,6],[.6,.5,3],[-.4,.3,2]]){g.globalAlpha=al;g.lineWidth=w;g.beginPath();
+   for(let i=0;i<=200;i++){const p=i/200,v=an?(time[i*5]-128)/128:0,y=cy+v*m*k*H*.22*Math.sin(Math.PI*p);i?g.lineTo(W*.06+p*W*.88,y):g.moveTo(W*.06,y)}g.stroke()}
+ }else if(s==='ring'){
+  const m=Math.min(W,H),r=m*.2+vol*m*.05,n=96;g.lineWidth=5;
+  for(let i=0;i<n;i++){const q=i/n*Math.PI*2-Math.PI/2,j=i<n/2?i:n-i,l=4+f(3+j*4)**2*m*.18;g.beginPath();g.moveTo(cx+Math.cos(q)*r,cy+Math.sin(q)*r);g.lineTo(cx+Math.cos(q)*(r+l),cy+Math.sin(q)*(r+l));g.stroke()}
+  g.globalAlpha=.25;g.beginPath();g.arc(cx,cy,r*.82,0,7);g.fill();
+ }else{
+  if(vol>.05&&parts.length<400)for(let i=0;i<vol*10;i++){const q=Math.random()*7,v=2+Math.random()*vol*10;parts.push({x:cx,y:cy,u:Math.cos(q)*v,v:Math.sin(q)*v,l:1})}
+  for(const p of parts){p.x+=p.u;p.y+=p.v;p.l-=.018;g.globalAlpha=Math.max(0,p.l);g.beginPath();g.arc(p.x,p.y,5*p.l+1,0,7);g.fill()}
+  parts=parts.filter(p=>p.l>0);
+  g.globalAlpha=1;g.lineWidth=6;g.beginPath();g.arc(cx,cy,60+vol*110,0,7);g.stroke();
+ }
+ g.globalAlpha=1;
+}
+draw();
+</script>
+</body>
+</html>
